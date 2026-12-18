@@ -7,14 +7,23 @@
 
 pkgname=lordos
 pkgver=0.8.10.1
-pkgrel=4
+pkgrel=5
 _commit=2e9f4d0aa243e7e87418f6cb4ab1dbfa652266e2
+# Helper programs the apps start (docs/MEDIA.md, DOCUMENTS.md, MAIL.md ...). Built one by one; a helper that fails to
+# build is reported and skipped, so one bad library does not lose the whole desktop.
+_helpers=(lord-media lord-stream lord-studio lord-screencast lord-doc lord-ocr
+          lord-themec lord-browser-prefs lord-claude-status lord-open lord-say lord-clean lord-appstream lord-fdroid
+          lord-vault lord-maild lord-mailsig lord-mailpriv lord-mailimport lord-oauthcb
+          lord-llm lord-model lord-tls lord-sftp lord-lan lord-fetch lord-hidpp lord-nvgpu lord-spell lord-bench
+          lordos-sysreport lordos-mcp lordos-backup alma)
 pkgdesc="LordOS desktop environment (compositor, session manager, themes, assets) for Artix dinit"
 arch=('x86_64')
 url="https://github.com/lordbasex/LordOS"
 license=('MIT')
 depends=('libxkbcommon' 'wayland' 'mesa' 'libxcrypt' 'libsrtp' 'libusrsctp' 'openssl'
-         'elogind' 'dbus' 'util-linux')
+         'elogind' 'dbus' 'util-linux'
+         'ffmpeg' 'libva' 'poppler-glib' 'libarchive' 'tesseract' 'pipewire')
+optdepends=('tesseract-data-eng: text recognition (OCR) for English')
 makedepends=('base-devel' 'nodejs' 'npm' 'wayland-protocols')
 # Local edits to these files survive upgrades; the new version is written as .pacnew.
 backup=('etc/pam.d/lordos' 'etc/dinit.d/lordos' 'etc/dinit.d/lordos-dbus')
@@ -70,7 +79,15 @@ PAM
 
 build() {
   cd "$srcdir/LordOS-$_commit"
-  make -C server -j"$(nproc)" build/lord-server build/lord-sessiond
+  # -k: keep going if a helper fails; the two programs below are required, the helpers are checked afterwards
+  make -C server -k -j"$(nproc)" build/lord-server build/lord-sessiond "${_helpers[@]/#/build/}" || true
+  local b
+  for b in lord-server lord-sessiond; do
+    [ -x "server/build/$b" ] || { echo "==> ERROR: $b was not built" >&2; return 1; }
+  done
+  for b in "${_helpers[@]}"; do
+    [ -x "server/build/$b" ] || echo "==> WARNING: helper $b was not built (the app that needs it will say so)" >&2
+  done
   npm install
   npm run build
 }
@@ -79,6 +96,12 @@ package() {
   cd "$srcdir/LordOS-$_commit"
   install -Dm755 server/build/lord-server   "$pkgdir/usr/lib/lordos/bin/lord-server"
   install -Dm755 server/build/lord-sessiond "$pkgdir/usr/lib/lordos/bin/lord-sessiond"
+  local h
+  for h in "${_helpers[@]}"; do
+    if [ -x "server/build/$h" ]; then
+      install -Dm755 "server/build/$h" "$pkgdir/usr/lib/lordos/bin/$h"
+    fi
+  done
   cp -r themes assets "$pkgdir/usr/lib/lordos/"
   chmod -R u+rwX,go+rX,go-w "$pkgdir/usr/lib/lordos"
   install -Dm644 usrsctp.pc "$pkgdir/usr/lib/pkgconfig/usrsctp.pc"
