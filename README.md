@@ -158,3 +158,5 @@ sudo fuser -v /dev/dri/card*                                  # who holds the di
 
 LordOS is MIT licensed upstream (copyright iPERFEX and the LordOS contributors); the license is installed to
 `/usr/share/licenses/lordos/`.
+
+The packaging files in this repo (PKGBUILD, patch, dinit services, scripts, README) are also released under the MIT license; see LICENSE.
