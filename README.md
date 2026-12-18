@@ -147,6 +147,12 @@ sudo fuser -v /dev/dri/card*                                  # who holds the di
 
 `lord-sessiond.log` can contain stray non-text bytes, so use `grep -a`.
 
+## Login screen
+
+The setup above uses autologin. Comment out the `AUTOLOGIN=` line in `/etc/lordos/session.conf` and reboot to
+get the login screen instead. Tested on 2026-12-18: the login screen appears and logging in as the user works.
+Not re-tested since the fixes: user switching (it worked in an earlier log), a second user, and bare metal.
+
 ## Known limitations
 
 - User name and uid are hard-coded in `lordos-start` and `lordos-dbus` (see above).

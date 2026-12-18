@@ -106,8 +106,8 @@ These existed on the original VM and are not part of the working setup:
 
 ## Open items
 
-- The login screen: autologin was used to get the first working desktop. Logging in through the greeter works
-  in some earlier logs and failed once; it has not been re-tested since the fixes.
+- The login screen: autologin was used for the first working desktop. Tested 2026-12-18 with autologin off:
+  the greeter appears and logging in as the user works. User switching and other users are untested.
 - Another user: the wrapper scripts create `/run/user/1000` and run the bus as `kev`, so a second user would
   have no session bus.
 - Bare metal, other GPUs and multiple seats are untested.
