@@ -160,3 +160,5 @@ LordOS is MIT licensed upstream (copyright iPERFEX and the LordOS contributors);
 `/usr/share/licenses/lordos/`.
 
 The packaging files in this repo (PKGBUILD, patch, dinit services, scripts, README) are also released under the MIT license; see LICENSE.
+
+See [docs/PORTING-NOTES.md](docs/PORTING-NOTES.md) for the history: what was tried, and what finally worked.
