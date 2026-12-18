@@ -1,0 +1,7 @@
+type = process
+command = /usr/lib/lordos/bin/lordos-start
+restart = false
+depends-on = elogind
+depends-on = lordos-dbus
+log-type = file
+logfile = /var/log/lordos-sessiond-dinit.log

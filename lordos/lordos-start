@@ -1,0 +1,5 @@
+#!/bin/sh
+mkdir -p /run/user/1000
+chown kev:kev /run/user/1000
+chmod 700 /run/user/1000
+exec /usr/lib/lordos/bin/lord-sessiond

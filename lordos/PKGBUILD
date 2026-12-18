@@ -1,0 +1,88 @@
+# Maintainer: Jay Cormier (Jay-cormier99)
+#
+# LordOS on Artix Linux (dinit + elogind).
+# Upstream: https://github.com/lordbasex/LordOS (MIT), pinned to the commit that was tested.
+# What this adds on top of upstream: a one-line cgroup fix (dinit-service-root.patch),
+# dinit services and wrapper scripts, a PAM stack, and the usrsctp.pc file Artix lacks.
+
+pkgname=lordos
+pkgver=0.8.10.1
+pkgrel=3
+_commit=2e9f4d0aa243e7e87418f6cb4ab1dbfa652266e2
+pkgdesc="LordOS desktop environment (compositor, session manager, themes, assets) for Artix dinit"
+arch=('x86_64')
+url="https://github.com/lordbasex/LordOS"
+license=('MIT')
+depends=('libxkbcommon' 'wayland' 'mesa' 'libxcrypt' 'libsrtp' 'libusrsctp' 'openssl'
+         'elogind' 'dbus' 'util-linux')
+makedepends=('base-devel' 'nodejs' 'npm' 'wayland-protocols')
+# Local edits to these files survive upgrades; the new version is written as .pacnew.
+backup=('etc/pam.d/lordos' 'etc/dinit.d/lordos' 'etc/dinit.d/lordos-dbus')
+source=("$pkgname-$_commit.tar.gz::https://github.com/lordbasex/LordOS/archive/$_commit.tar.gz"
+        'dinit-service-root.patch'
+        'lordos-start'
+        'lordos-dbus'
+        'lordos.dinit'
+        'lordos-dbus.dinit')
+sha256sums=('1622fc6bab847ea127817a75bc3482737e644d731527c7b5593f50fb9a0ec225'
+            '987e84af6d9f8578b7530f8862474e9750b46fff47b91931caf279334e5f8ebf'
+            '3b9e91c7c01cedff26bb7e705bb714ce836bf7aab146d48727864968b4cef760'
+            '8375dc9b48129288832603a8874eb3b7117bd7007f2b89c98b5632990ee71dc5'
+            '1904e2daea12a0bc454286ff4f0c4ea68177d0f026d0bb4ad713e6783e370857'
+            'e07091291d3c77905e41ff9ddd5a067345ae945904ba67ff0f23bb6032f39cf6')
+
+prepare() {
+  cd "$srcdir/LordOS-$_commit"
+  # service_root(): strip trailing slashes. Under dinit the cached cgroup path makes the
+  # expected session leaf "//lordos-session-<uid>/server", so every app launch was refused.
+  patch -Np1 -i "$srcdir/dinit-service-root.patch"
+
+  # Artix's libusrsctp ships the library and header but no pkg-config file.
+  cat > usrsctp.pc << 'PC'
+prefix=/usr
+exec_prefix=${prefix}
+libdir=${exec_prefix}/lib
+includedir=${prefix}/include
+
+Name: usrsctp
+Description: A portable SCTP userland stack
+Version: 0.9.5.0
+Libs: -L${libdir} -lusrsctp
+Cflags: -I${includedir}
+PC
+
+  # pam_elogind and pam_rundir live in system-login on Artix, not system-auth.
+  # (lord-sessiond only calls pam_authenticate; /run/user/<uid> is created by the wrapper scripts.)
+  cat > lordos.pam << 'PAM'
+#%PAM-1.0
+auth       include     system-auth
+account    include     system-auth
+password   include     system-auth
+session    include     system-login
+PAM
+}
+
+build() {
+  cd "$srcdir/LordOS-$_commit"
+  make -C server -j"$(nproc)" build/lord-server build/lord-sessiond
+  npm install
+  npm run build
+}
+
+package() {
+  cd "$srcdir/LordOS-$_commit"
+  install -Dm755 server/build/lord-server   "$pkgdir/usr/lib/lordos/bin/lord-server"
+  install -Dm755 server/build/lord-sessiond "$pkgdir/usr/lib/lordos/bin/lord-sessiond"
+  cp -r themes assets "$pkgdir/usr/lib/lordos/"
+  chmod -R u+rwX,go+rX,go-w "$pkgdir/usr/lib/lordos"
+  install -Dm644 usrsctp.pc "$pkgdir/usr/lib/pkgconfig/usrsctp.pc"
+  install -Dm644 lordos.pam "$pkgdir/etc/pam.d/lordos"
+
+  # dinit: wrappers and services (no systemd Delegate=yes / Conflicts=getty@tty1 on Artix)
+  install -Dm755 "$srcdir/lordos-start"      "$pkgdir/usr/lib/lordos/bin/lordos-start"
+  install -Dm755 "$srcdir/lordos-dbus"       "$pkgdir/usr/lib/lordos/bin/lordos-dbus"
+  install -Dm644 "$srcdir/lordos.dinit"      "$pkgdir/etc/dinit.d/lordos"
+  install -Dm644 "$srcdir/lordos-dbus.dinit" "$pkgdir/etc/dinit.d/lordos-dbus"
+
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

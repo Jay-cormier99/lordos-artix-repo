@@ -1,0 +1,13 @@
+diff --git a/server/src/sec/cgroup.c b/server/src/sec/cgroup.c
+--- a/server/src/sec/cgroup.c
++++ b/server/src/sec/cgroup.c
+@@ -484,6 +484,9 @@ static int service_root(char *out, size_t n) {
+     static const char leaf[] = "/supervisor", ctl[] = "/.control";      /* .control: systemd's, for ExecStartPre */
+     if (l > sizeof leaf - 1 && !strcmp(out + l - (sizeof leaf - 1), leaf)) out[l - (sizeof leaf - 1)] = 0;
+     else if (l > sizeof ctl - 1 && !strcmp(out + l - (sizeof ctl - 1), ctl)) out[l - (sizeof ctl - 1)] = 0;
++    /* dinit: strip trailing slashes */
++    l = strlen(out);
++    while (l > sizeof CG_ROOT - 1 && out[l - 1] == '/') out[--l] = 0;
+     return 0;
+ }
+ 

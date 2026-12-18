@@ -1,0 +1,4 @@
+type = process
+command = /usr/lib/lordos/bin/lordos-dbus
+restart = false
+depends-on = elogind
