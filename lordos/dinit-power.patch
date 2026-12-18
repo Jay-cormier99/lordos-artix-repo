@@ -1,0 +1,13 @@
+diff --git a/server/src/remote/sessiond.c b/server/src/remote/sessiond.c
+--- a/server/src/remote/sessiond.c
++++ b/server/src/remote/sessiond.c
+@@ -737,7 +737,8 @@ static void power(const char *what, const char *who) {
+     sd_log("%s requested %s", verb, who);
+     pid_t pid = fork();
+     if (pid == 0) {
+-        const char *const a[] = { "/usr/bin/systemctl", verb, NULL };
++        /* dinit/elogind: there is no systemctl; lordos-power maps the verb onto loginctl */
++        const char *const a[] = { "/usr/lib/lordos/bin/lordos-power", verb, NULL };
+         char *const env[] = { "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL };
+         execve(a[0], (char *const *)a, env);
+         _exit(127);

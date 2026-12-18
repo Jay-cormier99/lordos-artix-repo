@@ -1,0 +1,14 @@
+#!/bin/sh
+# lordos-power: run by lord-sessiond for the Restart, Shut down and Sleep buttons.
+# Upstream calls "systemctl <verb>"; Artix has no systemctl, so map the verb onto elogind.
+verb="$1"
+case "$verb" in
+  reboot|poweroff|suspend) ;;
+  *) echo "lordos-power: unsupported action: $verb" >&2; exit 2 ;;
+esac
+if command -v loginctl >/dev/null 2>&1 && loginctl "$verb"; then exit 0; fi
+case "$verb" in
+  reboot)   exec /usr/bin/reboot ;;
+  poweroff) exec /usr/bin/poweroff ;;
+esac
+exit 1
