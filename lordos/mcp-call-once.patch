@@ -1,0 +1,29 @@
+diff --git a/server/src/cli/lordosmcp.c b/server/src/cli/lordosmcp.c
+--- a/server/src/cli/lordosmcp.c
++++ b/server/src/cli/lordosmcp.c
+@@ -108,7 +108,7 @@ static int bus_open(void) {
+ 
+ static int call_timed_out;          /* the last call got no answer because its wait ran out (not: nobody on the bus) */
+ /* 1 a reply (m), 0 a D-Bus error (m, m->error), -1 no answer */
+-static int call_once(const char *member, const char *sig, const DBuf *body, DMsg *m) {
++static int dbus_call_once(const char *member, const char *sig, const DBuf *body, DMsg *m) {
+     if (bus_open()) return -1;
+     DHdr h = { .type = DBUS_CALL, .path = HANDS_BUS_PATH, .iface = HANDS_BUS_IFACE, .member = member, .dest = HANDS_BUS_NAME,
+                .sig = sig, .flags = DBUS_NO_AUTOSTART };
+@@ -130,14 +130,14 @@ static int ready(char *why, size_t n);
+  * again, as the next call would have, and the call once more: the agent is told what is true now (done, asking, or
+  * really denied), never a refusal the person didn't give. The call itself was not run, so nothing happens twice. */
+ static int call(const char *member, const char *sig, const DBuf *body, DMsg *m) {
+-    int r = call_once(member, sig, body, m);
++    int r = dbus_call_once(member, sig, body, m);
+     if (r == 0 && mcp_forgotten(m->error, member, granted)) {
+         char why[HANDS_ERROR_TEXT_MAX];
+         dbus_msg_free(m);
+         granted = 0;
+         srv_mode = HANDS_MODE_DEFAULT;
+         (void)ready(why, sizeof why);
+-        r = call_once(member, sig, body, m);
++        r = dbus_call_once(member, sig, body, m);
+     }
+     return r;
+ }
