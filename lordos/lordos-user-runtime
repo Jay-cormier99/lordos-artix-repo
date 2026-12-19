@@ -1,0 +1,18 @@
+#!/bin/sh
+# lordos-user-runtime: run by lord-sessiond, as root, in place of "systemctl start user@<uid>.service".
+# Makes /run/user/<uid> and starts that user's session bus (/run/user/<uid>/bus), for any user.
+PATH=/usr/bin:/bin
+[ "$1" = start ] || exit 0
+uid=${2#user@}
+uid=${uid%.service}
+case "$uid" in ''|*[!0-9]*) exit 1 ;; esac
+[ "$uid" -ge 1000 ] && [ "$uid" -lt 60000 ] || exit 1
+ent=$(getent passwd "$uid") || exit 1
+user=${ent%%:*}
+gid=$(echo "$ent" | cut -d: -f4)
+rt=/run/user/$uid
+mkdir -p "$rt" && chown "$uid:$gid" "$rt" && chmod 700 "$rt" || exit 1
+[ -S "$rt/bus" ] && exit 0
+# setpriv, not runuser/su: those open a PAM session, elogind then sees a login that ends at once and removes
+# /run/user/<uid> with it
+exec setpriv --reuid="$uid" --regid="$gid" --init-groups -- dbus-daemon --session --fork --nopidfile --address="unix:path=$rt/bus"

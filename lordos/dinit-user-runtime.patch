@@ -1,0 +1,13 @@
+diff --git a/server/src/remote/sess.c b/server/src/remote/sess.c
+--- a/server/src/remote/sess.c
++++ b/server/src/remote/sess.c
+@@ -435,7 +435,8 @@ int sd_session_get(const struct passwd *pw, int w, int h) {
+              * once the manager is up (its dbus.socket listening); then wait for the socket. */
+             char unit[64];
+             snprintf(unit, sizeof unit, "user@%u.service", (unsigned)pw->pw_uid);
+-            const char *const a[] = { "/usr/bin/systemctl", "start", unit, NULL };
++            /* dinit/elogind: no systemctl; lordos-user-runtime makes /run/user/<uid> and the session bus for this user */
++            const char *const a[] = { "/usr/lib/lordos/bin/lordos-user-runtime", "start", unit, NULL };
+             sd_run_wait(a);
+             for (int i = 0; i < 50 && stat(bus, &st); i++) usleep(100000);
+             if (stat(bus, &st)) sd_log("no session bus at %s: the session starts without it", bus);

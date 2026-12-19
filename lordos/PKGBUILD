@@ -7,7 +7,7 @@
 
 pkgname=lordos
 pkgver=0.8.10.1
-pkgrel=7
+pkgrel=9
 _commit=2e9f4d0aa243e7e87418f6cb4ab1dbfa652266e2
 # Helper programs the apps start (docs/MEDIA.md, DOCUMENTS.md, MAIL.md ...). Built one by one; a helper that fails to
 # build is reported and skipped, so one bad library does not lose the whole desktop.
@@ -35,7 +35,9 @@ source=("$pkgname-$_commit.tar.gz::https://github.com/lordbasex/LordOS/archive/$
         'lordos-dbus.dinit'
         'dinit-power.patch'
         'lordos-power'
-        'mcp-call-once.patch')
+        'mcp-call-once.patch'
+        'dinit-user-runtime.patch'
+        'lordos-user-runtime')
 sha256sums=('1622fc6bab847ea127817a75bc3482737e644d731527c7b5593f50fb9a0ec225'
             '987e84af6d9f8578b7530f8862474e9750b46fff47b91931caf279334e5f8ebf'
             '3b9e91c7c01cedff26bb7e705bb714ce836bf7aab146d48727864968b4cef760'
@@ -44,7 +46,9 @@ sha256sums=('1622fc6bab847ea127817a75bc3482737e644d731527c7b5593f50fb9a0ec225'
             'e07091291d3c77905e41ff9ddd5a067345ae945904ba67ff0f23bb6032f39cf6'
             '924d4a513035abc9633f3f878c9f0ecb0567325dc58ee8c5f792ff147bccbbbc'
             '734fa87cffdf74d5762af4ec8f84c45f5c74c66f121edca6479253de6a0a1e01'
-            'd624000aaff537a8201a05cbb1a5a0bb57b537549c05146d95332be4c0a725ce')
+            'd624000aaff537a8201a05cbb1a5a0bb57b537549c05146d95332be4c0a725ce'
+            '7771cc8e8d004f1b145def45955cd89122cba08c8063ce9d8556816df622229f'
+            '96cf8ecc64942c6486448daeb8f117b3486aca6b87fc24f4c4129bd956af735d')
 
 prepare() {
   cd "$srcdir/LordOS-$_commit"
@@ -55,6 +59,8 @@ prepare() {
   patch -Np1 -i "$srcdir/dinit-power.patch"
   # lordos-mcp: static call_once() clashes with <threads.h> on current glibc
   patch -Np1 -i "$srcdir/mcp-call-once.patch"
+  # new users: sessiond needs /run/user/<uid> (and a session bus) before it starts their session
+  patch -Np1 -i "$srcdir/dinit-user-runtime.patch"
 
   # Artix's libusrsctp ships the library and header but no pkg-config file.
   cat > usrsctp.pc << 'PC'
@@ -126,6 +132,7 @@ package() {
   install -Dm644 "$srcdir/lordos.dinit"      "$pkgdir/etc/dinit.d/lordos"
   install -Dm644 "$srcdir/lordos-dbus.dinit" "$pkgdir/etc/dinit.d/lordos-dbus"
   install -Dm755 "$srcdir/lordos-power"      "$pkgdir/usr/lib/lordos/bin/lordos-power"
+  install -Dm755 "$srcdir/lordos-user-runtime" "$pkgdir/usr/lib/lordos/bin/lordos-user-runtime"
 
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
