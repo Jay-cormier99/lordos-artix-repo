@@ -7,7 +7,7 @@
 
 pkgname=lordos
 pkgver=0.8.10.1
-pkgrel=6
+pkgrel=7
 _commit=2e9f4d0aa243e7e87418f6cb4ab1dbfa652266e2
 # Helper programs the apps start (docs/MEDIA.md, DOCUMENTS.md, MAIL.md ...). Built one by one; a helper that fails to
 # build is reported and skipped, so one bad library does not lose the whole desktop.
@@ -108,6 +108,15 @@ package() {
   done
   cp -r themes assets "$pkgdir/usr/lib/lordos/"
   chmod -R u+rwX,go+rX,go-w "$pkgdir/usr/lib/lordos"
+
+  # Wallpapers: the download action reads /usr/share/backgrounds/lordos/motion.json as root, and lord-server reaches
+  # the pictures as asset:wallpapers/... through a link (same layout as upstream's Debian package).
+  rm -rf "$pkgdir/usr/lib/lordos/assets/wallpapers"
+  install -d "$pkgdir/usr/share/backgrounds/lordos"
+  while IFS= read -r -d '' f; do
+    install -Dm644 "assets/wallpapers/$f" "$pkgdir/usr/share/backgrounds/lordos/$f"
+  done < <(cd assets/wallpapers && find . \( -name '*.jpg' -o -name README.md -o -name motion.json -o -name '*.mp4' \) -print0)
+  ln -s /usr/share/backgrounds/lordos "$pkgdir/usr/lib/lordos/assets/wallpapers"
   install -Dm644 usrsctp.pc "$pkgdir/usr/lib/pkgconfig/usrsctp.pc"
   install -Dm644 lordos.pam "$pkgdir/etc/pam.d/lordos"
 
