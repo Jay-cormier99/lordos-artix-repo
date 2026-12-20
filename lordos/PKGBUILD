@@ -7,7 +7,7 @@
 
 pkgname=lordos
 pkgver=0.8.10.1
-pkgrel=9
+pkgrel=10
 _commit=2e9f4d0aa243e7e87418f6cb4ab1dbfa652266e2
 # Helper programs the apps start (docs/MEDIA.md, DOCUMENTS.md, MAIL.md ...). Built one by one; a helper that fails to
 # build is reported and skipped, so one bad library does not lose the whole desktop.
@@ -22,8 +22,9 @@ url="https://github.com/lordbasex/LordOS"
 license=('MIT')
 depends=('libxkbcommon' 'wayland' 'mesa' 'libxcrypt' 'libsrtp' 'libusrsctp' 'openssl'
          'elogind' 'dbus' 'util-linux'
-         'ffmpeg' 'libva' 'poppler-glib' 'libarchive' 'tesseract' 'pipewire')
-optdepends=('tesseract-data-eng: text recognition (OCR) for English')
+         'ffmpeg' 'libva' 'poppler-glib' 'libarchive' 'tesseract' 'tesseract-data-eng' 'pipewire')
+# tesseract needs one tessdata package; naming English here stops pacman asking which of 128 to install.
+# Other OCR languages: install the matching tesseract-data-* package.
 makedepends=('base-devel' 'nodejs' 'npm' 'wayland-protocols')
 # Local edits to these files survive upgrades; the new version is written as .pacnew.
 backup=('etc/pam.d/lordos' 'etc/dinit.d/lordos' 'etc/dinit.d/lordos-dbus')
@@ -89,6 +90,8 @@ PAM
 
 build() {
   cd "$srcdir/LordOS-$_commit"
+  # lord-sessiond's Makefile asks pkg-config for usrsctp; Artix's libusrsctp has no .pc, so use the one prepare() wrote
+  export PKG_CONFIG_PATH="$PWD${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
   # -k: keep going if a helper fails; the two programs below are required, the helpers are checked afterwards
   make -C server -k -j"$(nproc)" build/lord-server build/lord-sessiond "${_helpers[@]/#/build/}" || true
   local b

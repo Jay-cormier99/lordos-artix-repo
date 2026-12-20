@@ -8,7 +8,8 @@ a session bus, and a handful of small patches for the places where upstream assu
 
 **Status (2026-12-19):** a working proof of concept, tested in one KVM/QEMU VM (Q35, virtio-gpu, Artix kernel
 7.3.8-artix1-1) against upstream commit `2e9f4d0` (reports itself as LordOS 0.8.10.1-beta). Package version
-`0.8.10.1-9`. Not tested on bare metal, and not yet replayed on a clean VM (see "Known gaps").
+`0.8.10.1-10`. Not tested on bare metal. The build and install steps below were replayed on a fresh Artix VM; booting
+and the feature checks on a fresh VM are still to be done (see "Known gaps").
 
 Verified in that VM:
 
@@ -44,19 +45,28 @@ The PKGBUILD also generates `/usr/lib/pkgconfig/usrsctp.pc` (Artix's `libusrsctp
 ## Install
 
 ```sh
-sudo pacman -S --needed base-devel nodejs npm wayland-protocols
+sudo pacman -S --needed base-devel git
 git clone https://github.com/Jay-cormier99/lordos-artix-repo && cd lordos-artix-repo/lordos
 makepkg -si          # downloads the pinned upstream commit (about 490 MB), runs npm install, compiles
 ```
 
-`makepkg` pulls in the runtime libraries (`ffmpeg`, `libva`, `poppler-glib`, `libarchive`, `tesseract`,
-`pipewire`, `libsrtp`, `libusrsctp` and others). Then make LordOS the session and reboot:
+`makepkg` installs the other build and runtime dependencies itself (`nodejs`, `npm`, `wayland-protocols`, `ffmpeg`,
+`libva`, `poppler-glib`, `libarchive`, `tesseract`, `tesseract-data-eng`, `pipewire`, `libsrtp`, `libusrsctp` and
+others). Then make LordOS the session and reboot:
 
 ```sh
-sudo dinitctl disable sddm        # or whichever display manager you use; do not run two sessions
-sudo dinitctl enable lordos
+sudo dinitctl --offline disable sddm     # or whichever display manager you use; do not run two sessions
+sudo dinitctl --offline enable lordos
+ls /etc/dinit.d/boot.d | grep -E 'sddm|lordos'     # lordos listed, sddm not
 sudo reboot
 ```
+
+Use `--offline`. Plain `dinitctl disable` stops the service at once (it would end your desktop session) and plain
+`dinitctl enable` starts it at once (LordOS would start on top of the running session). `--offline` only changes what
+starts at boot, so it is safe to run from inside a live desktop.
+
+Optional, for X11 apps and something to test with: `sudo pacman -S --needed xorg-xwayland firefox`. (Not yet
+verified on a VM that never had Plasma installed.)
 
 You get the LordOS login screen. For autologin, put `AUTOLOGIN=youruser` in `/etc/lordos/session.conf`
 (comment it out again to return to the login screen).
@@ -137,6 +147,11 @@ Two details worth knowing, because they cost time:
 - If `libusrsctp` ever ships its own `usrsctp.pc`, drop ours from the PKGBUILD to avoid a file conflict.
 - Do not install a `lordos.desktop` for SDDM: `lord-sessiond` refuses to run as a normal user.
 - After editing a dinit service file use `dinitctl reload <service>`; `restart` alone keeps the old definition.
+- Artix's `libusrsctp` has no `usrsctp.pc`, and `lord-sessiond`'s Makefile asks `pkg-config` for it. `prepare()` writes
+  one and `build()` points `PKG_CONFIG_PATH` at it. Before this was fixed the package only built on a machine where an
+  earlier install had already left the file in `/usr/lib/pkgconfig`.
+- `tesseract` needs one `tessdata` language package and pacman asks which of 128. The PKGBUILD depends on
+  `tesseract-data-eng` so it never asks; install other `tesseract-data-*` packages for other OCR languages.
 - Helpers are built with `make -k`: one that fails to compile is reported as a `WARNING` in the build output and
   skipped, not fatal. Check with `makepkg ... 2>&1 | tee build.log; grep WARNING build.log`.
 
@@ -176,7 +191,11 @@ When something in LordOS does nothing, the pattern so far has been one of three:
 - Hard-coded `kev` / uid 1000 in `lordos-start` and `lordos-dbus`.
 - Bare metal, other GPUs and multiple seats are untested.
 - Firefox prints `MESA-EGL: warning: egl: failed to create dri2 screen` in the virtio-gpu VM and runs anyway.
-- **A clean-VM install from this README has not been run.**
+- **Per-app network restriction** (Settings > Privacy > App network access) is not enforced: `lord-netperm`, the service
+  that enforces it, is not installed. An attempt to run it broke the VM and was reverted (details in the porting
+  notes); the feature is parked.
+- **A clean-VM install from this README is only partly verified.** Build and install were replayed on a fresh VM
+  (2026-12-19); booting into LordOS and the feature checks on a fresh VM are still to be done.
 
 ## License
 

@@ -1,7 +1,7 @@
 # LordOS on Artix (dinit + elogind): porting notes
 
 How LordOS was brought up on Artix without systemd: what was tried, what each attempt showed, and what finally
-worked. Written 2026-12-17, updated 2026-12-19. Environment: KVM/QEMU VM (Q35, virtio-gpu, 8 GB RAM), Artix kernel
+worked. Written 2026-12-17, updated 2026-12-19 (part 3 added). Environment: KVM/QEMU VM (Q35, virtio-gpu, 8 GB RAM), Artix kernel
 7.3.8-artix1-1, dinit as PID 1, elogind, upstream LordOS commit `2e9f4d0` (0.8.10.1-beta). The current state and the
 install steps are in the [README](../README.md); this file is the history and the reasoning.
 
@@ -131,6 +131,42 @@ in order:
 - **Check a fix by effect.** A patch that makes the symptom go away does not prove the guessed cause; the notes above
   say which causes are inferred.
 
+## Part 3: replaying it on a fresh VM, and one feature that was parked
+
+### What a fresh Artix VM showed
+
+The old VM had accumulated state, so the repo had never been built from nothing. Replaying the README on a fresh VM
+found these, in order:
+
+1. **`git` is not in `base-devel`.** The README now lists it.
+2. **`There are 128 providers available for tessdata`.** `tesseract` needs one tessdata package and pacman asks which;
+   it only never asked on the old VM because `tesseract-data-eng` was already installed. The PKGBUILD now depends on
+   `tesseract-data-eng`.
+3. **`lord-sessiond needs libsrtp2 and usrsctp ... Stop`.** The Makefile asks `pkg-config` for `usrsctp`; Artix's
+   `libusrsctp` has no `usrsctp.pc`. `prepare()` wrote one, but `build()` never looked at it, so the build only worked
+   where an earlier install had left a copy in `/usr/lib/pkgconfig`. `build()` now sets `PKG_CONFIG_PATH`.
+4. **`dinitctl disable sddm` / `enable lordos` act immediately.** From inside a live desktop that ends the session and
+   starts LordOS on top of it. `dinitctl --offline` edits `/etc/dinit.d/boot.d` without touching running services.
+
+### Per-app network restriction (`lord-netperm`): tried, parked
+
+Settings > Privacy > App network access says "The lord-netperm service is not running: rules are saved but not
+enforced". What was learned about it:
+
+- `lord-netperm` is a root service that enforces the rules with cgroup BPF programs. It builds with `clang` (without
+  it, it still builds but enforces nothing; the build prints a warning).
+- It hard-codes systemd's cgroup layout: it attaches to `system.slice/lordos.service` and treats the cgroup four levels
+  below the root as an app scope (`SCOPE_LEVEL` 4, in `server/src/netperm/`). Under dinit, `lord-sessiond` runs at the
+  cgroup root, so it would find no sessions.
+- The depth is a runtime setting, not baked into the BPF code, so the chosen route was not to patch netperm but to give
+  LordOS the systemd layout: `lordos-start` created `system.slice/lordos.service`, moved itself in before starting
+  sessiond, and a dinit service ran `lord-netperm`.
+- **Result: it broke the VM**, which had to be restored. The cause was not diagnosed. Candidates are the cgroup move in
+  `lordos-start` (it changes where every session and app scope is created) and the BPF programs themselves, but neither
+  was tested alone.
+- If it is retried: take a VM snapshot first, change the cgroup layout on its own and confirm apps and Xwayland still
+  start, and only then add `lord-netperm`.
+
 ## Packaging and build facts
 
 - `libgbm`, `libegl` and `libgles` come from `mesa`; `libcrypt` is `libxcrypt`. Debian's `libsrtp2` is Artix's
@@ -178,4 +214,5 @@ These came up while building the upstream test suites. None affects the installe
   `lordos-user-runtime` exists; not tested.
 - Other data files from upstream's Debian packaging may still be missing.
 - Bare metal, other GPUs and multiple seats are untested.
-- A clean-VM install from the README has not been run.
+- Per-app network restriction (`lord-netperm`) is parked, see part 3.
+- Booting into LordOS and the feature checks from a fresh VM are still to be replayed; only build and install have been.
