@@ -6,10 +6,10 @@ LordOS is written for systemd: its session manager `lord-sessiond` ships with a 
 shell out to `systemctl`. This repo packages LordOS for Artix with dinit services, a PAM stack that works there,
 a session bus, and a handful of small patches for the places where upstream assumes systemd, apt or an older glibc.
 
-**Status (2026-12-19):** a working proof of concept, tested in one KVM/QEMU VM (Q35, virtio-gpu, Artix kernel
+**Status (2026-12-20):** a working proof of concept, tested in one KVM/QEMU VM (Q35, virtio-gpu, Artix kernel
 7.3.8-artix1-1) against upstream commit `2e9f4d0` (reports itself as LordOS 0.8.10.1-beta). Package version
-`0.8.10.1-10`. Not tested on bare metal. The build and install steps below were replayed on a fresh Artix VM; booting
-and the feature checks on a fresh VM are still to be done (see "Known gaps").
+`0.8.10.1-12`. Not tested on bare metal. The install steps below and the feature list were replayed on a fresh Artix
+VM (package `-10`); the later additions (remote desktop, Cloud, Web Apps) were then built on top of that VM.
 
 Verified in that VM:
 
@@ -19,6 +19,10 @@ Verified in that VM:
 - Restart and Shut down from the menu
 - Photos (needs `lord-media`), Settings > Wallpaper > Download and use
 - a user created in Settings > Users can log in
+- Settings > Sharing > Remote desktop switches on and shows the address (a connection was not tried)
+- Settings > Cloud lists the providers (none tried)
+- the Web Apps runtime is installed (opening a web app was not tried)
+- Photos shows what is in `~/Pictures`; with an empty folder File > Open is greyed out, which is not a fault
 
 The history of how each of these was found is in [docs/PORTING-NOTES.md](docs/PORTING-NOTES.md).
 
@@ -30,13 +34,16 @@ lordos/
 ├── dinit-service-root.patch     cgroup fix: dock and start-menu launches were refused
 ├── dinit-power.patch            Restart / Shut down: sessiond ran /usr/bin/systemctl
 ├── dinit-user-runtime.patch     new users could not log in: nothing created /run/user/<uid>
+├── dinit-settings.patch         Settings: remote desktop (systemctl show) and automatic time (timedatectl)
 ├── mcp-call-once.patch          lordos-mcp did not compile on current glibc
 ├── lordos.dinit                 -> /etc/dinit.d/lordos        (lord-sessiond, as root)
 ├── lordos-dbus.dinit            -> /etc/dinit.d/lordos-dbus   (session bus for the autologin user)
 ├── lordos-start                 -> /usr/lib/lordos/bin/       (creates /run/user/<uid>, execs lord-sessiond)
 ├── lordos-dbus                  -> /usr/lib/lordos/bin/       (runs dbus-daemon as the user)
 ├── lordos-power                 -> /usr/lib/lordos/bin/       (reboot / poweroff / suspend via elogind)
-└── lordos-user-runtime          -> /usr/lib/lordos/bin/       (runtime folder and bus for any user at login)
+├── lordos-user-runtime          -> /usr/lib/lordos/bin/       (runtime folder and bus for any user at login)
+├── lordos-mainpid               -> /usr/lib/lordos/bin/       (prints the process ID of lord-sessiond)
+└── lordos-timedatectl           -> /usr/lib/lordos/bin/       (set-ntp and set-time without timedatectl)
 ```
 
 The PKGBUILD also generates `/usr/lib/pkgconfig/usrsctp.pc` (Artix's `libusrsctp` has no pkg-config file) and
@@ -127,6 +134,10 @@ Every row is something that did not work on Artix, how it showed up, and what fi
 | Settings > Wallpaper > Download and use: "Invalid argument" | The root download action reads `/usr/share/backgrounds/lordos/motion.json`; the package put the wallpapers only under `/usr/lib/lordos/assets` | PKGBUILD installs them in `/usr/share/backgrounds/lordos` and links `assets/wallpapers` to it, as upstream's Debian package does | yes |
 | A user created in Settings > Users appears at login but the desktop never starts | Before a session, sessiond runs `systemctl start user@<uid>.service` and starts the session only if `/run/user/<uid>` exists | `dinit-user-runtime.patch` runs `lordos-user-runtime`: creates the folder and starts that user's bus with `setpriv` | yes (user uid 1001) |
 | `lordos-mcp` fails to build | A static `call_once()` clashes with the one in `<threads.h>` on current glibc | `mcp-call-once.patch` renames it | builds; not exercised |
+| Settings > Sharing > Remote desktop: "needs the LordOS session service" | lord-server asks `systemctl show lordos.service` for the process ID of lord-sessiond | `dinit-settings.patch` runs `lordos-mainpid` (`pgrep -o -x lord-sessiond`) | the switch turns on and shows the address; no connection tried |
+| Settings > Cloud: "engine (lordos-rclone) isn't installed" | The page needs an rclone at `/usr/lib/lordos/rclone/rclone`; upstream ships its own package | the PKGBUILD depends on Artix's `rclone` (1.76.1; upstream asks for 1.75.2 or newer) and links it there | the page lists providers; none tried |
+| Settings > Web Apps: "the lordos-web package isn't installed" | The WPE WebKit runtime `lord-web` was not built | the PKGBUILD builds `lord-web` and depends on `wpewebkit` | the message is gone; opening a web app not tried |
+| Settings > Date and time: automatic time, "code 127" | It runs `/usr/bin/timedatectl set-ntp`, which does not exist | `dinit-settings.patch` runs `lordos-timedatectl`, which starts or stops the NTP service with `dinitctl` | **not working**: the toggle still does not hold (details not captured). The page reads the state from systemd's timedated over D-Bus, which Artix lacks; that may be why, but it was not confirmed |
 
 Two details worth knowing, because they cost time:
 
@@ -137,7 +148,7 @@ Two details worth knowing, because they cost time:
 
 ### Helpers that are deliberately not installed
 
-`lord-netd`, `lord-netperm` (firewall), `lord-fand` (fans), `lord-pkexec` (replaces the system `pkexec`),
+`lord-netd`, `lord-netperm` (firewall), `lord-fand` (fans; see below), `lord-pkexec` (replaces the system `pkexec`),
 `lord-autoinstall` touch the system and have not been looked at. `lord-tts`, `lord-stt` and
 `lord-upscale` need model downloads. `lord-rdesk` needs `freerdp`.
 
@@ -181,7 +192,16 @@ When something in LordOS does nothing, the pattern so far has been one of three:
 - **Settings > Updates** says "There are no packages sources (/etc/apt/sources.list.d)". The updater is apt-only;
   a pacman backend would be a new feature. Update with `sudo pacman -Syu`.
 - Other places call `systemctl` in the source and have not been mapped or tested: the SSH toggle in Settings
-  (`ssh_admin.c`), the remote-desktop status (`remote_admin.c`), and stopping `lordos-text-login.service`.
+  (`ssh_admin.c`) and stopping `lordos-text-login.service`.
+- **Settings > Date and time > automatic time** does not work (see the table).
+- **Cooling:** `lord-fand` is not installed, so the page says the fan service is not running (stock LordOS shows a
+  different message, so this is not just the VM). A build that ran `lord-fand` as a dinit service, with `lordos`
+  waiting for it, broke the VM; the same build without the fan part worked. The fan service is parked (details in
+  the porting notes).
+- **Updates, Flathub, the AI model download and the store's "get web app"** all read apt's package list
+  ("There is no package list yet"); they need a pacman backend that does not exist.
+- **Android** (Settings > Android) answers 404: it is a separate add-on, [LordOS-bridge](https://github.com/lordbasex/LordOS-bridge),
+  whose Android image upstream still lists as in progress.
 - Sleep / suspend has not been tested. `lordos-power` maps it to `loginctl suspend`.
 - The log line `not in a logind session` shows that lock and sleep do not know about the user. Opening a PAM session
   from sessiond, as `cutefish-dm` does, would fix that; it is not done.
@@ -194,8 +214,8 @@ When something in LordOS does nothing, the pattern so far has been one of three:
 - **Per-app network restriction** (Settings > Privacy > App network access) is not enforced: `lord-netperm`, the service
   that enforces it, is not installed. An attempt to run it broke the VM and was reverted (details in the porting
   notes); the feature is parked.
-- **A clean-VM install from this README is only partly verified.** Build and install were replayed on a fresh VM
-  (2026-12-19); booting into LordOS and the feature checks on a fresh VM are still to be done.
+- **A fresh-VM replay of this README** was done on 2026-12-19/20 with package `-10` (build, boot, and the feature list
+  above). The `-11` and `-12` additions were applied on top of that VM, not replayed from scratch.
 
 ## License
 

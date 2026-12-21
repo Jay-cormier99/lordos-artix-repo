@@ -1,0 +1,32 @@
+#!/bin/sh
+# lordos-timedatectl: stands in for the two timedatectl calls Settings > Date and time makes
+# (set-ntp true|false, set-time "YYYY-MM-DD HH:MM:SS"). There is no timedatectl without systemd.
+PATH=/usr/bin:/bin
+ntp_service() {
+  for s in chronyd chrony ntpd openntpd; do
+    if [ -e "/etc/dinit.d/$s" ] || [ -e "/usr/lib/dinit.d/$s" ]; then echo "$s"; return 0; fi
+  done
+  return 1
+}
+case "$1" in
+  set-ntp)
+    svc=$(ntp_service) || { echo "lordos-timedatectl: no NTP service (chronyd, ntpd, openntpd) installed" >&2; exit 1; }
+    case "$2" in
+      true)
+        # "already enabled" / "already started" are errors to dinitctl but not to us: check the result instead
+        /usr/bin/dinitctl enable "$svc" >/dev/null 2>&1
+        /usr/bin/dinitctl start "$svc" >/dev/null 2>&1
+        exec /usr/bin/dinitctl is-started "$svc" ;;
+      false)
+        /usr/bin/dinitctl disable "$svc" >/dev/null 2>&1
+        /usr/bin/dinitctl stop "$svc" >/dev/null 2>&1
+        if /usr/bin/dinitctl is-started "$svc" >/dev/null 2>&1; then exit 1; fi
+        exit 0 ;;
+    esac ;;
+  set-time)
+    date -s "$2" || exit 1
+    hwclock --systohc 2>/dev/null
+    exit 0 ;;
+esac
+echo "lordos-timedatectl: unsupported: $*" >&2
+exit 2

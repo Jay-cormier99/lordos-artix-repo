@@ -1,0 +1,3 @@
+#!/bin/sh
+# lordos-mainpid: prints the process ID of lord-sessiond (the oldest one is the dinit service's own process).
+exec /usr/bin/pgrep -o -x lord-sessiond

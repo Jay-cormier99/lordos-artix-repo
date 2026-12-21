@@ -1,0 +1,35 @@
+diff --git a/server/src/hw/hw_admin.c b/server/src/hw/hw_admin.c
+--- a/server/src/hw/hw_admin.c
++++ b/server/src/hw/hw_admin.c
+@@ -239,7 +239,8 @@ void hw_act_ntp(const AdminReq *r, const char *arg, size_t len) {
+     (void)r;
+     char a[8];
+     if (arg_copy(arg, len, a, sizeof a) || (strcmp(a, "on") && strcmp(a, "off"))) { admin_err("admin.invalidArgument", NULL); return; }
+-    const char *const argv[] = { "/usr/bin/timedatectl", "set-ntp", !strcmp(a, "on") ? "true" : "false", NULL };
++    /* dinit: no timedatectl; lordos-timedatectl maps set-ntp onto the NTP service and set-time onto date */
++    const char *const argv[] = { "/usr/lib/lordos/bin/lordos-timedatectl", "set-ntp", !strcmp(a, "on") ? "true" : "false", NULL };
+     int code = admin_run(argv);
+     if (code) admin_err("hw.ntpFailed", "code", lerr_int(code), NULL);
+     else admin_say("OK", "%s", a);   /* i18n-ok */
+@@ -264,7 +265,7 @@ void hw_act_time_set(const AdminReq *r, const char *arg, size_t len) {
+     (void)r;
+     char t[32];
+     if (arg_copy(arg, len, t, sizeof t) || !hw_time_valid(t)) { admin_err("hw.badTime", NULL); return; }
+-    const char *const argv[] = { "/usr/bin/timedatectl", "set-time", t, NULL };
++    const char *const argv[] = { "/usr/lib/lordos/bin/lordos-timedatectl", "set-time", t, NULL };
+     int code = admin_run(argv);
+     if (code) admin_err("hw.setTimeFailed", "code", lerr_int(code), NULL);
+     else admin_say("OK", "%s", t);   /* i18n-ok */
+diff --git a/server/src/remote/remote_admin.c b/server/src/remote/remote_admin.c
+--- a/server/src/remote/remote_admin.c
++++ b/server/src/remote/remote_admin.c
+@@ -99,7 +99,8 @@ static int conf_write(const Conf *c) {
+ 
+ /* the running lord-sessiond (the one from lordos.service): rereads the configuration on SIGHUP */
+ static pid_t sessiond_pid(void) {
+-    const char *const a[] = { "/usr/bin/systemctl", "show", "--property=MainPID", "--value", "lordos.service", NULL };
++    /* dinit: no systemctl; lordos-mainpid prints the process ID of lord-sessiond */
++    const char *const a[] = { "/usr/lib/lordos/bin/lordos-mainpid", NULL };
+     char out[64] = "";
+     if (admin_run_capture(a, out, sizeof out)) return -1;
+     long pid = strtol(out, NULL, 10);

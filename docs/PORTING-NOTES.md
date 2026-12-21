@@ -1,7 +1,7 @@
 # LordOS on Artix (dinit + elogind): porting notes
 
 How LordOS was brought up on Artix without systemd: what was tried, what each attempt showed, and what finally
-worked. Written 2026-12-17, updated 2026-12-19 (part 3 added). Environment: KVM/QEMU VM (Q35, virtio-gpu, 8 GB RAM), Artix kernel
+worked. Written 2026-12-17, updated 2026-12-20 (parts 3 and 4 added). Environment: KVM/QEMU VM (Q35, virtio-gpu, 8 GB RAM), Artix kernel
 7.3.8-artix1-1, dinit as PID 1, elogind, upstream LordOS commit `2e9f4d0` (0.8.10.1-beta). The current state and the
 install steps are in the [README](../README.md); this file is the history and the reasoning.
 
@@ -167,6 +167,45 @@ enforced". What was learned about it:
 - If it is retried: take a VM snapshot first, change the cgroup layout on its own and confirm apps and Xwayland still
   start, and only then add `lord-netperm`.
 
+## Part 4: the other Settings pages
+
+After the replay on a fresh VM the remaining pages were checked one by one. Each message was looked up in
+`assets/locales/en/errors.json` and then in the C code that raises it.
+
+- **Remote desktop** ("needs the LordOS session service"): `sessiond_pid()` in `remote_admin.c` runs
+  `systemctl show --property=MainPID lordos.service`. Replaced by `lordos-mainpid` (`pgrep -o -x lord-sessiond`; the
+  oldest of the two sessiond processes is the one dinit started). The switch now turns on and shows the address.
+- **Cloud** ("engine lordos-rclone isn't installed"): the page expects an rclone at `/usr/lib/lordos/rclone/rclone`.
+  Upstream builds its own package for it. Linking Artix's `rclone` (1.76.1, upstream asks for 1.75.2 or newer) there
+  makes the page list providers; none were tried.
+- **Web Apps**: `lord-web` is the WPE WebKit runtime; it is built only when the WPE development files are found. Artix
+  has a single `wpewebkit` package (2.54.5 at the time), no separate `libwpe` or `wpebackend-fdo`, and adding it as a
+  dependency was enough for the build to produce `lord-web`.
+- **Date and time, automatic time** ("code 127", then "code 1"): `hw_admin.c` runs `timedatectl set-ntp`. A wrapper
+  (`lordos-timedatectl`) now starts or stops the NTP service with `dinitctl`, and tolerates "already enabled", which
+  `dinitctl` reports as an error. The toggle still does not hold. The page reads the state over D-Bus from systemd's
+  timedated (`org.freedesktop.timedate1`), which does not exist here; that is the likeliest reason, not a confirmed one.
+- **Updates, Flathub, AI "open brain", the store's "get web app"**: all print "There is no package list yet" or "no
+  package sources (/etc/apt/sources.list.d)". They are built on apt's package lists. Out of scope without a pacman
+  backend.
+- **Android**: the 404 is the Android add-on (LordOS-bridge), still in progress upstream.
+- **Photos looked broken after a system update** and was not: ~/Pictures was empty on the fresh VM, so the library had
+  nothing selected and File > Open was greyed out. An `ldd` check had found no missing library.
+
+### The fan service, and a pattern in the breakages
+
+`lord-fand` (Settings > Cooling) was left out because it is a root service, and the page says "The fan service
+(lord-fand) is not running". A build that added it as a dinit service, with `waits-for = lord-fand` in
+`lordos.dinit`, plus the time fix and `lord-web`, left the VM unbootable (a screen of errors on the console and a menu
+of retry, abort, reboot or shutdown); the VM had to be restored. Rebuilding with the time fix and `lord-web` but
+without the fan part worked. By elimination the cause is the fan service or the way it was wired into boot; it was not
+diagnosed further. The earlier network-filter attempt had the same shape: a new root service and a `waits-for` line in
+`lordos.dinit`. A disk-full theory was checked and rejected (17 GB free).
+
+Working rules that came out of this: snapshot the VM before every build, change one risky thing at a time, never make
+`lordos.dinit` wait for something new until the service has been started by hand and shown to be harmless, and keep
+the changes that cannot affect booting (a script that only runs on demand) separate from the ones that can.
+
 ## Packaging and build facts
 
 - `libgbm`, `libegl` and `libgles` come from `mesa`; `libcrypt` is `libxcrypt`. Debian's `libsrtp2` is Artix's
@@ -214,5 +253,7 @@ These came up while building the upstream test suites. None affects the installe
   `lordos-user-runtime` exists; not tested.
 - Other data files from upstream's Debian packaging may still be missing.
 - Bare metal, other GPUs and multiple seats are untested.
-- Per-app network restriction (`lord-netperm`) is parked, see part 3.
-- Booting into LordOS and the feature checks from a fresh VM are still to be replayed; only build and install have been.
+- Per-app network restriction (`lord-netperm`) and the fan service (`lord-fand`) are parked, see parts 3 and 4.
+- Automatic time in Settings > Date and time does not work.
+- Remote desktop and Cloud switch on, but no remote connection and no cloud login were tried.
+- The packages added after the first fresh-VM replay (`-11`, `-12`) were applied on top of that VM, not replayed from scratch.
