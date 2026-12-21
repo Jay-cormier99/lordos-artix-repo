@@ -79,6 +79,21 @@ starts at boot, so it is safe to run from inside a live desktop.
 Optional, for X11 apps and something to test with: `sudo pacman -S --needed xorg-xwayland firefox`. (Not yet
 verified on a VM that never had Plasma installed.)
 
+Optional, for Flathub in the Store (Settings > Flatpak, then Store > Flathub):
+
+```sh
+sudo pacman -S --needed flatpak
+```
+
+The Store keeps its Flathub remote in your user's Flatpak, not the system one. If the Flathub page says
+`Remote "flathub" not found`, add it once as your normal user (no `sudo`; this is the command the Store itself runs):
+
+```sh
+flatpak remote-add --user --if-not-exists --from flathub /usr/lib/lordos/assets/flatpak/flathub.flatpakrepo
+```
+
+Close and reopen the Flathub page; the catalogue loads (about 3000 apps), and installing and removing an app worked.
+
 You get the LordOS login screen. For autologin, put `AUTOLOGIN=youruser` in `/etc/lordos/session.conf`
 (comment it out again to return to the login screen).
 
@@ -201,8 +216,10 @@ When something in LordOS does nothing, the pattern so far has been one of three:
   (`ssh_admin.c`) and stopping `lordos-text-login.service`.
 - **Settings > Date and time > automatic time:** the switch does not hold (see the table).
 - **Cooling:** fan control is untested on real hardware.
-- **Updates, Flathub, the AI model download and the store's "get web app"** all read apt's package list
-  ("There is no package list yet"); they need a pacman backend that does not exist.
+- **Updates, the AI model download and the store's "get web app"** read apt's package list
+  ("There is no package list yet"); they need a pacman backend that does not exist. **Flathub does not**: it uses
+  `flatpak` (see the optional step under Install). When the Store's own "Turn on Flathub" step did not add the remote,
+  the cause was not found; adding it by hand worked.
 - **Android** (Settings > Android) answers 404: it is a separate add-on, [LordOS-bridge](https://github.com/lordbasex/LordOS-bridge),
   whose Android image upstream still lists as in progress.
 - Sleep / suspend has not been tested. `lordos-power` maps it to `loginctl suspend`.
