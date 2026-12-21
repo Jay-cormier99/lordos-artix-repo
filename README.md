@@ -64,6 +64,7 @@ others). Then make LordOS the session and reboot:
 ```sh
 sudo dinitctl --offline disable sddm     # or whichever display manager you use; do not run two sessions
 sudo dinitctl --offline enable lordos
+sudo dinitctl --offline enable lord-fand   # fan control, its own service
 ls /etc/dinit.d/boot.d | grep -E 'sddm|lordos'     # lordos listed, sddm not
 sudo reboot
 ```
@@ -194,10 +195,8 @@ When something in LordOS does nothing, the pattern so far has been one of three:
 - Other places call `systemctl` in the source and have not been mapped or tested: the SSH toggle in Settings
   (`ssh_admin.c`) and stopping `lordos-text-login.service`.
 - **Settings > Date and time > automatic time** does not work (see the table).
-- **Cooling:** `lord-fand` is not installed, so the page says the fan service is not running (stock LordOS shows a
-  different message, so this is not just the VM). A build that ran `lord-fand` as a dinit service, with `lordos`
-  waiting for it, broke the VM; the same build without the fan part worked. The fan service is parked (details in
-  the porting notes).
+- **Cooling:** `lord-fand` is built and runs as its own dinit service; enable it as shown in the install
+  steps. `lordos` does not wait for it.
 - **Updates, Flathub, the AI model download and the store's "get web app"** all read apt's package list
   ("There is no package list yet"); they need a pacman backend that does not exist.
 - **Android** (Settings > Android) answers 404: it is a separate add-on, [LordOS-bridge](https://github.com/lordbasex/LordOS-bridge),

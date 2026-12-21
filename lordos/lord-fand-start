@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run lord-fand; when it stops or crashes, give the fans back to the kernel/firmware.
+B=/usr/lib/lordos/bin/lord-fand
+mkdir -p /run/lordos /etc/lordos
+"$B" &
+pid=$!
+trap 'kill "$pid" 2>/dev/null' TERM INT
+wait "$pid"; rc=$?
+if kill -0 "$pid" 2>/dev/null; then wait "$pid"; rc=$?; fi
+"$B" --restore
+exit $rc

@@ -7,7 +7,7 @@
 
 pkgname=lordos
 pkgver=0.8.10.1
-pkgrel=12
+pkgrel=14
 _commit=2e9f4d0aa243e7e87418f6cb4ab1dbfa652266e2
 # Helper programs the apps start (docs/MEDIA.md, DOCUMENTS.md, MAIL.md ...). Built one by one; a helper that fails to
 # build is reported and skipped, so one bad library does not lose the whole desktop.
@@ -15,7 +15,7 @@ _helpers=(lord-media lord-stream lord-studio lord-screencast lord-doc lord-ocr
           lord-themec lord-browser-prefs lord-claude-status lord-open lord-say lord-clean lord-appstream lord-fdroid
           lord-vault lord-maild lord-mailsig lord-mailpriv lord-mailimport lord-oauthcb
           lord-llm lord-model lord-tls lord-sftp lord-lan lord-fetch lord-hidpp lord-nvgpu lord-spell lord-bench
-          lordos-sysreport lordos-mcp lordos-backup alma lord-web)
+          lordos-sysreport lordos-mcp lordos-backup alma lord-web lord-fand)
 pkgdesc="LordOS desktop environment (compositor, session manager, themes, assets) for Artix dinit"
 arch=('x86_64')
 url="https://github.com/lordbasex/LordOS"
@@ -41,7 +41,9 @@ source=("$pkgname-$_commit.tar.gz::https://github.com/lordbasex/LordOS/archive/$
         'lordos-user-runtime'
         'dinit-settings.patch'
         'lordos-mainpid'
-        'lordos-timedatectl')
+        'lordos-timedatectl'
+        'lord-fand-start'
+        'lord-fand.dinit')
 sha256sums=('1622fc6bab847ea127817a75bc3482737e644d731527c7b5593f50fb9a0ec225'
             '987e84af6d9f8578b7530f8862474e9750b46fff47b91931caf279334e5f8ebf'
             '3b9e91c7c01cedff26bb7e705bb714ce836bf7aab146d48727864968b4cef760'
@@ -55,7 +57,9 @@ sha256sums=('1622fc6bab847ea127817a75bc3482737e644d731527c7b5593f50fb9a0ec225'
             '96cf8ecc64942c6486448daeb8f117b3486aca6b87fc24f4c4129bd956af735d'
             '23aece3a1bf902d4661a057b8bead13b599790d7aceb06155df5580c021ffae4'
             '16f3651733a8407d812afccef0a24f8d06836f4ca85a94aa1905c5ce4fc77d9a'
-            'ae46df5b4b01b29858c2cbcda2049997198d6272541480fb6f38cea6d7722dfd')
+            'ae46df5b4b01b29858c2cbcda2049997198d6272541480fb6f38cea6d7722dfd'
+            '6d663be0e68450f3d681d6758d1cd80b97f2e92365d6b9ee2fc25c11ef62d725'
+            'c330435d4c7ebc15a192cef94673ae86c15b8650c5cd67c951d4060aecc6beec')
 
 prepare() {
   cd "$srcdir/LordOS-$_commit"
@@ -146,6 +150,9 @@ package() {
   install -Dm755 "$srcdir/lordos-user-runtime" "$pkgdir/usr/lib/lordos/bin/lordos-user-runtime"
   install -Dm755 "$srcdir/lordos-mainpid"      "$pkgdir/usr/lib/lordos/bin/lordos-mainpid"
   install -Dm755 "$srcdir/lordos-timedatectl"  "$pkgdir/usr/lib/lordos/bin/lordos-timedatectl"
+  # fans: installed only, not enabled and not part of booting
+  install -Dm755 "$srcdir/lord-fand-start" "$pkgdir/usr/lib/lordos/bin/lord-fand-start"
+  install -Dm644 "$srcdir/lord-fand.dinit" "$pkgdir/etc/dinit.d/lord-fand"
   # Cloud: the engine is expected at /usr/lib/lordos/rclone/rclone; use the distribution rclone
   install -d "$pkgdir/usr/lib/lordos/rclone"
   ln -s /usr/bin/rclone "$pkgdir/usr/lib/lordos/rclone/rclone"
