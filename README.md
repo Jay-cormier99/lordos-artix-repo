@@ -7,7 +7,7 @@ shell out to `systemctl`. This repo packages LordOS for Artix with dinit service
 a session bus, and a handful of small patches for the places where upstream assumes systemd, apt or an older glibc.
 
 **Status (2026-12-21):** a working proof of concept, tested in one KVM/QEMU VM (Q35, virtio-gpu, Artix kernel
-7.3.8-artix1-1) against upstream commit `2e9f4d0` (reports itself as LordOS 0.8.10.1-beta). Package version
+7.3.10-artix1-1) against upstream commit `2e9f4d0` (reports itself as LordOS 0.8.10.1-beta). Package version
 `0.8.10.1-14`. Not tested on bare metal. The install steps below were replayed on a fresh Artix VM from this
 repository alone (package `-14`): it built, booted, and `lordos`, `lordos-dbus`, `lord-fand` and `elogind` were running.
 
