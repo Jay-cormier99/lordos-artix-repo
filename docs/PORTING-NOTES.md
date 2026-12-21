@@ -240,6 +240,16 @@ These came up while building the upstream test suites. None affects the installe
 - A hand-made copy of LordOS under `/usr/local/lib/lordos` (about 3,800 files); moving it aside changed nothing
 - A script for freeing the DRM device
 
+## Part 5: fan control
+
+`lord-fand` is now built by the PKGBUILD and runs as its own dinit service (`depends-on = local.target`), through
+`lord-fand-start`, which hands the fans back with `lord-fand --restore` when the daemon stops. `lordos` does not wait
+for it. It was first started by hand, then enabled with `dinitctl --offline enable lord-fand`. This replaces the
+parked state described in part 4. In a VM the Cooling page says the firmware cools the computer, and the warning is
+gone. Fan control on real hardware is untested.
+
+A full replay of the README on a fresh VM, from GitHub alone, worked with pkgrel 14.
+
 ## Open items
 
 - **Settings > Updates** is apt-only; a pacman backend does not exist.
@@ -253,7 +263,7 @@ These came up while building the upstream test suites. None affects the installe
   `lordos-user-runtime` exists; not tested.
 - Other data files from upstream's Debian packaging may still be missing.
 - Bare metal, other GPUs and multiple seats are untested.
-- Per-app network restriction (`lord-netperm`) and the fan service (`lord-fand`) are parked, see parts 3 and 4.
-- Automatic time in Settings > Date and time does not work.
+- Per-app network restriction (`lord-netperm`) is parked, see part 3.
+- Settings > Date and time: turning automatic time on starts `chronyd`, but the switch does not reflect it. The page
+  reads `org.freedesktop.timedate1` over D-Bus (`server/src/hw/hw.c`), which is a systemd service. Left as is.
 - Remote desktop and Cloud switch on, but no remote connection and no cloud login were tried.
-- The packages added after the first fresh-VM replay (`-11`, `-12`) were applied on top of that VM, not replayed from scratch.
