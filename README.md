@@ -6,10 +6,10 @@ LordOS is written for systemd: its session manager `lord-sessiond` ships with a 
 shell out to `systemctl`. This repo packages LordOS for Artix with dinit services, a PAM stack that works there,
 a session bus, and a handful of small patches for the places where upstream assumes systemd, apt or an older glibc.
 
-**Status (2026-12-20):** a working proof of concept, tested in one KVM/QEMU VM (Q35, virtio-gpu, Artix kernel
+**Status (2026-12-21):** a working proof of concept, tested in one KVM/QEMU VM (Q35, virtio-gpu, Artix kernel
 7.3.8-artix1-1) against upstream commit `2e9f4d0` (reports itself as LordOS 0.8.10.1-beta). Package version
-`0.8.10.1-12`. Not tested on bare metal. The install steps below and the feature list were replayed on a fresh Artix
-VM (package `-10`); the later additions (remote desktop, Cloud, Web Apps) were then built on top of that VM.
+`0.8.10.1-14`. Not tested on bare metal. The install steps below were replayed on a fresh Artix VM from this
+repository alone (package `-14`): it built, booted, and `lordos`, `lordos-dbus`, `lord-fand` and `elogind` were running.
 
 Verified in that VM:
 
@@ -23,6 +23,7 @@ Verified in that VM:
 - Settings > Cloud lists the providers (none tried)
 - the Web Apps runtime is installed (opening a web app was not tried)
 - Photos shows what is in `~/Pictures`; with an empty folder File > Open is greyed out, which is not a fault
+- `lord-fand` runs as its own service; Settings > Cooling says the firmware cools the computer (a VM has no fan to drive)
 
 The history of how each of these was found is in [docs/PORTING-NOTES.md](docs/PORTING-NOTES.md).
 
@@ -43,6 +44,8 @@ lordos/
 ├── lordos-power                 -> /usr/lib/lordos/bin/       (reboot / poweroff / suspend via elogind)
 ├── lordos-user-runtime          -> /usr/lib/lordos/bin/       (runtime folder and bus for any user at login)
 ├── lordos-mainpid               -> /usr/lib/lordos/bin/       (prints the process ID of lord-sessiond)
+├── lord-fand.dinit              -> /etc/dinit.d/lord-fand     (fan daemon; installed but not enabled)
+├── lord-fand-start              -> /usr/lib/lordos/bin/       (runs lord-fand, gives the fans back when it stops)
 └── lordos-timedatectl           -> /usr/lib/lordos/bin/       (set-ntp and set-time without timedatectl)
 ```
 
@@ -65,7 +68,7 @@ others). Then make LordOS the session and reboot:
 sudo dinitctl --offline disable sddm     # or whichever display manager you use; do not run two sessions
 sudo dinitctl --offline enable lordos
 sudo dinitctl --offline enable lord-fand   # fan control, its own service
-ls /etc/dinit.d/boot.d | grep -E 'sddm|lordos'     # lordos listed, sddm not
+ls /etc/dinit.d/boot.d | grep -E 'sddm|lordos|lord-fand'     # lordos and lord-fand listed, sddm not
 sudo reboot
 ```
 
@@ -138,7 +141,8 @@ Every row is something that did not work on Artix, how it showed up, and what fi
 | Settings > Sharing > Remote desktop: "needs the LordOS session service" | lord-server asks `systemctl show lordos.service` for the process ID of lord-sessiond | `dinit-settings.patch` runs `lordos-mainpid` (`pgrep -o -x lord-sessiond`) | the switch turns on and shows the address; no connection tried |
 | Settings > Cloud: "engine (lordos-rclone) isn't installed" | The page needs an rclone at `/usr/lib/lordos/rclone/rclone`; upstream ships its own package | the PKGBUILD depends on Artix's `rclone` (1.76.1; upstream asks for 1.75.2 or newer) and links it there | the page lists providers; none tried |
 | Settings > Web Apps: "the lordos-web package isn't installed" | The WPE WebKit runtime `lord-web` was not built | the PKGBUILD builds `lord-web` and depends on `wpewebkit` | the message is gone; opening a web app not tried |
-| Settings > Date and time: automatic time, "code 127" | It runs `/usr/bin/timedatectl set-ntp`, which does not exist | `dinit-settings.patch` runs `lordos-timedatectl`, which starts or stops the NTP service with `dinitctl` | **not working**: the toggle still does not hold (details not captured). The page reads the state from systemd's timedated over D-Bus, which Artix lacks; that may be why, but it was not confirmed |
+| Settings > Date and time: automatic time, "code 127" | It runs `/usr/bin/timedatectl set-ntp`, which does not exist | `dinit-settings.patch` runs `lordos-timedatectl`, which starts or stops the NTP service with `dinitctl` | the command works (`set-ntp true` exits 0 and `chronyd` runs), but the switch on the page does not hold. The page reads its state from `org.freedesktop.timedate1` over D-Bus (`server/src/hw/hw.c`), which is a systemd service Artix lacks; not worked around |
+| Settings > Cooling: yellow "The fan service (lord-fand) is not running" | The package never built `lord-fand` | The PKGBUILD builds it and installs `lord-fand-start` and a dinit service that is enabled separately (`dinitctl --offline enable lord-fand`); `lordos` does not wait for it | yes in a VM: the warning is gone; real fan control is untested |
 
 Two details worth knowing, because they cost time:
 
@@ -149,7 +153,7 @@ Two details worth knowing, because they cost time:
 
 ### Helpers that are deliberately not installed
 
-`lord-netd`, `lord-netperm` (firewall), `lord-fand` (fans; see below), `lord-pkexec` (replaces the system `pkexec`),
+`lord-netd`, `lord-netperm` (firewall), `lord-pkexec` (replaces the system `pkexec`),
 `lord-autoinstall` touch the system and have not been looked at. `lord-tts`, `lord-stt` and
 `lord-upscale` need model downloads. `lord-rdesk` needs `freerdp`.
 
@@ -177,6 +181,7 @@ sudo tail -n 50 /var/log/lordos-sessiond-dinit.log            # sessiond stderr
 sudo tail -n 50 /var/log/lordos/users/<user>/compositor.log   # the session's own log
 sudo cat /var/log/lordos/users/<user>/apps/<app>.log          # why an app did not start
 sudo fuser -v /dev/dri/card*                                  # who holds the display
+sudo tail -n 20 /var/log/lord-fand-dinit.log                  # the fan service
 ```
 
 `lord-sessiond.log` can contain stray non-text bytes, so use `grep -a`.
@@ -194,9 +199,8 @@ When something in LordOS does nothing, the pattern so far has been one of three:
   a pacman backend would be a new feature. Update with `sudo pacman -Syu`.
 - Other places call `systemctl` in the source and have not been mapped or tested: the SSH toggle in Settings
   (`ssh_admin.c`) and stopping `lordos-text-login.service`.
-- **Settings > Date and time > automatic time** does not work (see the table).
-- **Cooling:** `lord-fand` is built and runs as its own dinit service; enable it as shown in the install
-  steps. `lordos` does not wait for it.
+- **Settings > Date and time > automatic time:** the switch does not hold (see the table).
+- **Cooling:** fan control is untested on real hardware.
 - **Updates, Flathub, the AI model download and the store's "get web app"** all read apt's package list
   ("There is no package list yet"); they need a pacman backend that does not exist.
 - **Android** (Settings > Android) answers 404: it is a separate add-on, [LordOS-bridge](https://github.com/lordbasex/LordOS-bridge),
@@ -213,8 +217,7 @@ When something in LordOS does nothing, the pattern so far has been one of three:
 - **Per-app network restriction** (Settings > Privacy > App network access) is not enforced: `lord-netperm`, the service
   that enforces it, is not installed. An attempt to run it broke the VM and was reverted (details in the porting
   notes); the feature is parked.
-- **A fresh-VM replay of this README** was done on 2026-12-19/20 with package `-10` (build, boot, and the feature list
-  above). The `-11` and `-12` additions were applied on top of that VM, not replayed from scratch.
+- **Fresh-VM replay:** done on 2026-12-21 with package `-14`, from this repository alone (see Status).
 
 ## License
 
