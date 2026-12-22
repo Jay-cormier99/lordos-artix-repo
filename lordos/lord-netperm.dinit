@@ -1,0 +1,6 @@
+type = process
+command = /usr/lib/lordos/bin/lord-netperm-start
+restart = false
+depends-on = local.target
+log-type = file
+logfile = /var/log/lord-netperm-dinit.log

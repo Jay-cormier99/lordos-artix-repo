@@ -79,8 +79,8 @@ mapped the same way and was not tested.
 Greyed-out File menu items, empty preview, and that message. The package built only `lord-server` and
 `lord-sessiond`. Upstream ships about 35 helper programs in `/usr/lib/lordos/bin` (media, documents, OCR, mail,
 themes and others); its packaging script notes that a package without one of them loses that feature. The PKGBUILD
-now builds 34 of them, one target at a time with `make -k`, and prints a warning for any that fails. Left out on
-purpose: the ones that touch the system (`lord-netd`, `lord-netperm`, `lord-fand`, `lord-pkexec`,
+now builds 37 of them, one target at a time with `make -k`, and prints a warning for any that fails. Left out on
+purpose: the ones that touch the system (`lord-netd`, `lord-pkexec`,
 `lord-autoinstall`), the ones that need a model download, and `lord-rdesk` (needs `freerdp`). Verified: Photos works.
 
 ### Wallpaper download: "Invalid argument"
@@ -148,7 +148,7 @@ found these, in order:
 4. **`dinitctl disable sddm` / `enable lordos` act immediately.** From inside a live desktop that ends the session and
    starts LordOS on top of it. `dinitctl --offline` edits `/etc/dinit.d/boot.d` without touching running services.
 
-### Per-app network restriction (`lord-netperm`): tried, parked
+### Per-app network restriction (`lord-netperm`): first attempt, parked (second attempt in part 6)
 
 Settings > Privacy > App network access says "The lord-netperm service is not running: rules are saved but not
 enforced". What was learned about it:
@@ -250,6 +250,29 @@ gone. Fan control on real hardware is untested.
 
 A full replay of the README on a fresh VM, from GitHub alone, worked with pkgrel 14.
 
+## Part 6: per-app network restriction, second attempt
+
+Checked first on the running VM: `lord-sessiond` runs in `/supervisor` at the cgroup root and the sessions are
+`/lordos-session-1000/<app>.scope`, so app scopes are at level 2, not level 4. The kernel has `BPF_SYSCALL`,
+`CGROUP_BPF`, `BPF_LSM` and BTF. `clang` was not installed.
+
+This time the cgroup layout was left alone and `lord-netperm` was changed to fit it (`netperm-dinit-layout.patch`, a few
+lines in `server/src/netperm/netperm.c`): no `system.slice/lordos.service` path, `SVC_LEVEL` 0 so scopes are at level 2,
+`USER_LEVEL` 62 (there is no `user.slice` union under dinit), and the programs attach to the cgroup root. The BPF
+programs allow everything unless an app has a rule, and they are links that detach when the service exits, so a failure
+should leave everything allowed. The PKGBUILD now has `clang` as a build dependency, builds `lord-netperm`, and
+installs `lord-netperm-start` and a dinit service (`depends-on = local.target`, no restart) that is enabled
+separately.
+
+What was tested, in order: started by hand (11 programs attached); Falkon blocked by a "block all except" rule and then
+working again when it was removed; blocklists loaded; stopped by hand; then enabled with
+`dinitctl --offline enable lord-netperm` and rebooted. It started at boot and the rule was still enforced.
+
+Limits and oddities: blocklists are capped at 600,000 domains in total (`FWL_MAX_DOMAINS`), and a selection over that is
+rejected with "too many entries" while the previous lists stay. The log line "attached to  (scopes at level 2)" has an
+empty name because the cgroup path is empty now; cosmetic. The cause of the first failure was never diagnosed; changing
+the layout is the likeliest, since this version leaves it alone and works. Real hardware is untested.
+
 ## Open items
 
 - **Settings > Updates** is apt-only; a pacman backend does not exist.
@@ -263,7 +286,6 @@ A full replay of the README on a fresh VM, from GitHub alone, worked with pkgrel
   `lordos-user-runtime` exists; not tested.
 - Other data files from upstream's Debian packaging may still be missing.
 - Bare metal, other GPUs and multiple seats are untested.
-- Per-app network restriction (`lord-netperm`) is parked, see part 3.
 - Settings > Date and time: turning automatic time on starts `chronyd`, but the switch does not reflect it. The page
   reads `org.freedesktop.timedate1` over D-Bus (`server/src/hw/hw.c`), which is a systemd service. Left as is.
 - Remote desktop and Cloud switch on, but no remote connection and no cloud login were tried.

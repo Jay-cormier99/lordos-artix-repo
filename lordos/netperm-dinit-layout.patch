@@ -1,0 +1,30 @@
+diff --git a/server/src/netperm/netperm.c b/server/src/netperm/netperm.c
+index 4131841d1..58210b3b3 100644
+--- a/server/src/netperm/netperm.c
++++ b/server/src/netperm/netperm.c
+@@ -64,11 +64,11 @@
+ #endif
+ 
+ #define CG_ROOT      "/sys/fs/cgroup"
+-#define CG_SERVICE   "system.slice/lordos.service"
++#define CG_SERVICE   ""                 /* dinit: sessions sit directly under the cgroup root */
+ #define CG_USER      "user.slice"       /* user.slice/user-<uid>.slice/user@<uid>.service */
+-#define SVC_LEVEL    2                  /* system.slice/lordos.service */
++#define SVC_LEVEL    0                  /* the cgroup root */
+ #define SCOPE_LEVEL  (SVC_LEVEL + 2)    /* lordos-session-<uid>/<scope> */
+-#define USER_LEVEL   3                  /* user.slice/user-<uid>.slice/user@<uid>.service */
++#define USER_LEVEL   62                 /* no user@ union under dinit: a level no process reaches */
+ #define NAMES_APP    "lordos"           /* dnsmap key for what the resolver says */
+ #define MAX_SESS     NP_MAX_SESS
+ #define MAX_CLIENTS  64
+@@ -1559,8 +1559,8 @@ static int bpf_setup(void) {
+  * (another id), the old links are dropped and attached again. */
+ static void attach_service(void) {
+     if (!G.bpf_ok) return;
+-    int dfd = open(CG_ROOT "/system.slice", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+-    uint64_t id = dfd >= 0 ? bpfs_cgroup_id(dfd, "lordos.service") : 0;
++    int dfd = open(CG_ROOT, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
++    uint64_t id = dfd >= 0 ? bpfs_cgroup_id(dfd, ".") : 0;
+     if (dfd >= 0) close(dfd);
+     if (id == G.attached_cg) return;
+     for (int k = 0; k < G.nlinks; k++) close(G.links[k]);

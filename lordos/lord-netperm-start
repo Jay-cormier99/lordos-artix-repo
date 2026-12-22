@@ -1,0 +1,3 @@
+#!/bin/sh
+mkdir -p /run/lordos
+exec /usr/lib/lordos/bin/lord-netperm

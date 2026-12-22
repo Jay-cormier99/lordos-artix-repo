@@ -8,7 +8,7 @@ a session bus, and a handful of small patches for the places where upstream assu
 
 **Status (2026-12-21):** a working proof of concept, tested in one KVM/QEMU VM (Q35, virtio-gpu, Artix kernel
 7.3.10-artix1-1) against upstream commit `2e9f4d0` (reports itself as LordOS 0.8.10.1-beta). Package version
-`0.8.10.1-14`. Not tested on bare metal. The install steps below were replayed on a fresh Artix VM from this
+`0.8.10.1-15`. Not tested on bare metal. The install steps below were replayed on a fresh Artix VM from this
 repository alone (package `-14`): it built, booted, and `lordos`, `lordos-dbus`, `lord-fand` and `elogind` were running.
 
 Verified in that VM:
@@ -68,6 +68,7 @@ others). Then make LordOS the session and reboot:
 sudo dinitctl --offline disable sddm     # or whichever display manager you use; do not run two sessions
 sudo dinitctl --offline enable lordos
 sudo dinitctl --offline enable lord-fand   # fan control, its own service
+sudo dinitctl --offline enable lord-netperm   # per-app network rules, its own service
 ls /etc/dinit.d/boot.d | grep -E 'sddm|lordos|lord-fand'     # lordos and lord-fand listed, sddm not
 sudo reboot
 ```
@@ -158,6 +159,7 @@ Every row is something that did not work on Artix, how it showed up, and what fi
 | Settings > Web Apps: "the lordos-web package isn't installed" | The WPE WebKit runtime `lord-web` was not built | the PKGBUILD builds `lord-web` and depends on `wpewebkit` | the message is gone; opening a web app not tried |
 | Settings > Date and time: automatic time, "code 127" | It runs `/usr/bin/timedatectl set-ntp`, which does not exist | `dinit-settings.patch` runs `lordos-timedatectl`, which starts or stops the NTP service with `dinitctl` | the command works (`set-ntp true` exits 0 and `chronyd` runs), but the switch on the page does not hold. The page reads its state from `org.freedesktop.timedate1` over D-Bus (`server/src/hw/hw.c`), which is a systemd service Artix lacks; not worked around |
 | Settings > Cooling: yellow "The fan service (lord-fand) is not running" | The package never built `lord-fand` | The PKGBUILD builds it and installs `lord-fand-start` and a dinit service that is enabled separately (`dinitctl --offline enable lord-fand`); `lordos` does not wait for it | yes in a VM: the warning is gone; real fan control is untested |
+| Settings > Privacy > App network access: "The lord-netperm service is not running" | `lord-netperm` was not installed, and it expects systemd's cgroup layout (`system.slice/lordos.service`, app scopes four levels down) while here the sessions sit directly under the cgroup root | `netperm-dinit-layout.patch` adapts it to the real layout (the layout itself is left alone); the PKGBUILD needs `clang` to build its BPF programs and installs a dinit service that is enabled separately (`dinitctl --offline enable lord-netperm`) | yes in a VM: Falkon was blocked by a "block all except" rule and by blocklists, and worked again when the rule was removed; it also started at boot and kept enforcing after a reboot |
 
 Two details worth knowing, because they cost time:
 
@@ -168,7 +170,7 @@ Two details worth knowing, because they cost time:
 
 ### Helpers that are deliberately not installed
 
-`lord-netd`, `lord-netperm` (firewall), `lord-pkexec` (replaces the system `pkexec`),
+`lord-netd`, `lord-pkexec` (replaces the system `pkexec`),
 `lord-autoinstall` touch the system and have not been looked at. `lord-tts`, `lord-stt` and
 `lord-upscale` need model downloads. `lord-rdesk` needs `freerdp`.
 
@@ -231,10 +233,10 @@ When something in LordOS does nothing, the pattern so far has been one of three:
 - Hard-coded `kev` / uid 1000 in `lordos-start` and `lordos-dbus`.
 - Bare metal, other GPUs and multiple seats are untested.
 - Firefox prints `MESA-EGL: warning: egl: failed to create dri2 screen` in the virtio-gpu VM and runs anyway.
-- **Per-app network restriction** (Settings > Privacy > App network access) is not enforced: `lord-netperm`, the service
-  that enforces it, is not installed. An attempt to run it broke the VM and was reverted (details in the porting
-  notes); the feature is parked.
-- **Fresh-VM replay:** done on 2026-12-21 with package `-14`, from this repository alone (see Status).
+- **Per-app network restriction** works in a VM (see the table). Blocklists are capped at 600,000 domains in total
+  (upstream, `FWL_MAX_DOMAINS`): a selection above that is rejected and the previous lists stay in use. Real
+  hardware is untested.
+- **Fresh-VM replay:** done on 2026-12-21 with package `-14`, from this repository alone (see Status). Package `-15` (`lord-netperm`) was built on that VM afterwards and not replayed from scratch.
 
 ## License
 
